@@ -1,10 +1,10 @@
 #include <iostream>
-#include <sys/socket.h> // Linux/macOS 的 Socket API
-#include <netinet/in.h> // 定義 sockaddr_in 結構
 #include <unistd.h>     // 定義 read, write, close
 #include <cstring>      // 定義 memset, strlen
 #include <csignal>
+#include "Server.h"
 
+const std::string IP_ADDR = "0.0.0.0";
 const int PORT = 8080;
 const int BUFFER_SIZE = 1024;
 
@@ -23,58 +23,14 @@ void handle_signal(int signal) {
 
 int main() {
     signal(SIGINT, handle_signal);
-    // --- 1. 建立 Socket (Create Socket) ---
-    // AF_INET: IPv4
-    // SOCK_STREAM: TCP (HTTP 基於 TCP)
-    // 0: 自動選擇協議 (通常是 IPPROTO_TCP)
-    int server_fd = socket(AF_INET, SOCK_STREAM, 0);
     
-    if (server_fd == 0) {
-        perror("Socket creation failed"); // perror 會印出系統錯誤訊息
-        return -1;
-    }
-
-    // NEW: 設定 Socket 選項 - 讓 accept 有超時機制 (Timeout)
-    // 如果不設這個，accept 會永遠卡住，就算 server_running 變成 0，程式也無法執行到 while 的檢查點
-    struct timeval timeout;
-    timeout.tv_sec = 1;  // 1秒超時
-    timeout.tv_usec = 0;
-    if (setsockopt(server_fd, SOL_SOCKET, SO_RCVTIMEO, (const char*)&timeout, sizeof(timeout)) < 0) {
-        perror("setsockopt failed");
-        return -1;
-    }
-
-    // --- 2. 設定 Server 地址結構 (Bind Config) ---
-    struct sockaddr_in address;
-    int addrlen = sizeof(address);
-    
-    // 初始化記憶體 (好的 C/C++ 習慣)
-    std::memset(&address, 0, sizeof(address)); 
-    
-    address.sin_family = AF_INET;         // IPv4
-    address.sin_addr.s_addr = INADDR_ANY; // 監聽本機所有 IP (0.0.0.0)
-    address.sin_port = htons(PORT);       // Host to Network Short (將 Port 轉為網路字節序)
-
-    // 綁定 Port
-    if (bind(server_fd, (struct sockaddr *)&address, sizeof(address)) < 0) {
-        perror("Bind failed");
-        return -1;
-    }
-
-    // --- 3. 開始監聽 (Listen) ---
-    // 3: Backlog, 等待隊列的最大長度
-    if (listen(server_fd, 3) < 0) {
-        perror("Listen failed");
-        return -1;
-    }
-
-    std::cout << "Server is listening on port " << PORT << "..." << std::endl;
+    TcpServer http_server(IP_ADDR, PORT);
+    http_server.startListen();
 
     while (server_running) {
         std::cout << "\nWaiting for connection..." << std::endl;
 
-        // 接受連線：這是一個 Blocking Call，程式會停在這裡直到有人連線
-        int new_socket = accept(server_fd, (struct sockaddr *)&address, (socklen_t*)&addrlen);
+        int new_socket = http_server.acceptConnection();
         
         if (new_socket < 0) {
             // NEW: 檢查錯誤是否是因為 Timeout
@@ -115,7 +71,5 @@ int main() {
         close(new_socket);
     }
 
-    // 關閉 Server Socket (實際上上面的 while(true) 不會跑到這裡，除非強制終止)
-    close(server_fd);
     return 0;
 }
