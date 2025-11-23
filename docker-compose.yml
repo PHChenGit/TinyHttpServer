@@ -1,0 +1,13 @@
+services:
+  server:
+    build: .                  # 使用當前目錄的 Dockerfile 建置
+    image: tiny_http_server
+    volumes:
+      - .:/app
+    stdin_open: true          # 相當於 -i (Interactive)，允許輸入
+    tty: true                 # 相當於 -t (Teletype)，分配偽終端機
+    ports:
+      - 8080:8080
+    
+    # 讓容器保持運行，這樣你可以隨時進去編譯
+    command: tail -f /dev/null
